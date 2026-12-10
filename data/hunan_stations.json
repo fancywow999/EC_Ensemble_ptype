@@ -1,0 +1,966 @@
+{
+  "province": "湖南省",
+  "total_cities": 14,
+  "total_counties": 123,
+  "cities": [
+    {
+      "city": "长沙市",
+      "full_city_name": "长沙市",
+      "adcode": "430100",
+      "counties": [
+        {
+          "county": "芙蓉区",
+          "full_name": "芙蓉区",
+          "station_id": null,
+          "lat": 28.1931,
+          "lon": 112.9881
+        },
+        {
+          "county": "天心区",
+          "full_name": "天心区",
+          "station_id": null,
+          "lat": 28.1924,
+          "lon": 112.9731
+        },
+        {
+          "county": "岳麓区",
+          "full_name": "岳麓区",
+          "station_id": null,
+          "lat": 28.213,
+          "lon": 112.9116
+        },
+        {
+          "county": "开福区",
+          "full_name": "开福区",
+          "station_id": null,
+          "lat": 28.2013,
+          "lon": 112.9855
+        },
+        {
+          "county": "雨花区",
+          "full_name": "雨花区",
+          "station_id": null,
+          "lat": 28.1099,
+          "lon": 113.0163
+        },
+        {
+          "county": "望城区",
+          "full_name": "望城区",
+          "station_id": null,
+          "lat": 28.3475,
+          "lon": 112.8195
+        },
+        {
+          "county": "长沙县",
+          "full_name": "长沙县",
+          "station_id": null,
+          "lat": 28.2379,
+          "lon": 113.0801
+        },
+        {
+          "county": "浏阳市",
+          "full_name": "浏阳市",
+          "station_id": null,
+          "lat": 28.1411,
+          "lon": 113.6333
+        },
+        {
+          "county": "宁乡市",
+          "full_name": "宁乡市",
+          "station_id": null,
+          "lat": 28.2539,
+          "lon": 112.5532
+        }
+      ]
+    },
+    {
+      "city": "株洲市",
+      "full_city_name": "株洲市",
+      "adcode": "430200",
+      "counties": [
+        {
+          "county": "荷塘区",
+          "full_name": "荷塘区",
+          "station_id": null,
+          "lat": 27.833,
+          "lon": 113.1625
+        },
+        {
+          "county": "芦淞区",
+          "full_name": "芦淞区",
+          "station_id": null,
+          "lat": 27.8272,
+          "lon": 113.1552
+        },
+        {
+          "county": "石峰区",
+          "full_name": "石峰区",
+          "station_id": null,
+          "lat": 27.8719,
+          "lon": 113.1129
+        },
+        {
+          "county": "天元区",
+          "full_name": "天元区",
+          "station_id": null,
+          "lat": 27.8269,
+          "lon": 113.1363
+        },
+        {
+          "county": "渌口区",
+          "full_name": "渌口区",
+          "station_id": null,
+          "lat": 27.7058,
+          "lon": 113.1462
+        },
+        {
+          "county": "攸县",
+          "full_name": "攸县",
+          "station_id": null,
+          "lat": 27.0001,
+          "lon": 113.3458
+        },
+        {
+          "county": "茶陵县",
+          "full_name": "茶陵县",
+          "station_id": null,
+          "lat": 26.7895,
+          "lon": 113.5465
+        },
+        {
+          "county": "炎陵县",
+          "full_name": "炎陵县",
+          "station_id": null,
+          "lat": 26.4895,
+          "lon": 113.7769
+        },
+        {
+          "county": "醴陵市",
+          "full_name": "醴陵市",
+          "station_id": null,
+          "lat": 27.6579,
+          "lon": 113.5072
+        }
+      ]
+    },
+    {
+      "city": "湘潭市",
+      "full_city_name": "湘潭市",
+      "adcode": "430300",
+      "counties": [
+        {
+          "county": "雨湖区",
+          "full_name": "雨湖区",
+          "station_id": null,
+          "lat": 27.8608,
+          "lon": 112.9074
+        },
+        {
+          "county": "岳塘区",
+          "full_name": "岳塘区",
+          "station_id": null,
+          "lat": 27.8289,
+          "lon": 112.9277
+        },
+        {
+          "county": "湘潭县",
+          "full_name": "湘潭县",
+          "station_id": null,
+          "lat": 27.7786,
+          "lon": 112.9528
+        },
+        {
+          "county": "湘乡市",
+          "full_name": "湘乡市",
+          "station_id": null,
+          "lat": 27.7349,
+          "lon": 112.5252
+        },
+        {
+          "county": "韶山市",
+          "full_name": "韶山市",
+          "station_id": null,
+          "lat": 27.9227,
+          "lon": 112.5285
+        }
+      ]
+    },
+    {
+      "city": "衡阳市",
+      "full_city_name": "衡阳市",
+      "adcode": "430400",
+      "counties": [
+        {
+          "county": "珠晖区",
+          "full_name": "珠晖区",
+          "station_id": null,
+          "lat": 26.8911,
+          "lon": 112.6263
+        },
+        {
+          "county": "雁峰区",
+          "full_name": "雁峰区",
+          "station_id": null,
+          "lat": 26.8937,
+          "lon": 112.6122
+        },
+        {
+          "county": "石鼓区",
+          "full_name": "石鼓区",
+          "station_id": null,
+          "lat": 26.9039,
+          "lon": 112.6076
+        },
+        {
+          "county": "蒸湘区",
+          "full_name": "蒸湘区",
+          "station_id": null,
+          "lat": 26.8909,
+          "lon": 112.5706
+        },
+        {
+          "county": "南岳区",
+          "full_name": "南岳区",
+          "station_id": null,
+          "lat": 27.2405,
+          "lon": 112.7341
+        },
+        {
+          "county": "衡阳县",
+          "full_name": "衡阳县",
+          "station_id": null,
+          "lat": 26.9624,
+          "lon": 112.3796
+        },
+        {
+          "county": "衡南县",
+          "full_name": "衡南县",
+          "station_id": null,
+          "lat": 26.74,
+          "lon": 112.6775
+        },
+        {
+          "county": "衡山县",
+          "full_name": "衡山县",
+          "station_id": null,
+          "lat": 27.2348,
+          "lon": 112.8697
+        },
+        {
+          "county": "衡东县",
+          "full_name": "衡东县",
+          "station_id": null,
+          "lat": 27.0835,
+          "lon": 112.9504
+        },
+        {
+          "county": "祁东县",
+          "full_name": "祁东县",
+          "station_id": null,
+          "lat": 26.7871,
+          "lon": 112.1112
+        },
+        {
+          "county": "耒阳市",
+          "full_name": "耒阳市",
+          "station_id": null,
+          "lat": 26.4142,
+          "lon": 112.8472
+        },
+        {
+          "county": "常宁市",
+          "full_name": "常宁市",
+          "station_id": null,
+          "lat": 26.4068,
+          "lon": 112.3968
+        }
+      ]
+    },
+    {
+      "city": "邵阳市",
+      "full_city_name": "邵阳市",
+      "adcode": "430500",
+      "counties": [
+        {
+          "county": "双清区",
+          "full_name": "双清区",
+          "station_id": null,
+          "lat": 27.24,
+          "lon": 111.4798
+        },
+        {
+          "county": "大祥区",
+          "full_name": "大祥区",
+          "station_id": null,
+          "lat": 27.2336,
+          "lon": 111.463
+        },
+        {
+          "county": "北塔区",
+          "full_name": "北塔区",
+          "station_id": null,
+          "lat": 27.2457,
+          "lon": 111.4523
+        },
+        {
+          "county": "新邵县",
+          "full_name": "新邵县",
+          "station_id": null,
+          "lat": 27.3114,
+          "lon": 111.4598
+        },
+        {
+          "county": "邵阳县",
+          "full_name": "邵阳县",
+          "station_id": null,
+          "lat": 26.9897,
+          "lon": 111.2757
+        },
+        {
+          "county": "隆回县",
+          "full_name": "隆回县",
+          "station_id": null,
+          "lat": 27.116,
+          "lon": 111.0388
+        },
+        {
+          "county": "洞口县",
+          "full_name": "洞口县",
+          "station_id": null,
+          "lat": 27.0623,
+          "lon": 110.5792
+        },
+        {
+          "county": "绥宁县",
+          "full_name": "绥宁县",
+          "station_id": null,
+          "lat": 26.5806,
+          "lon": 110.1551
+        },
+        {
+          "county": "新宁县",
+          "full_name": "新宁县",
+          "station_id": null,
+          "lat": 26.4389,
+          "lon": 110.8591
+        },
+        {
+          "county": "城步县",
+          "full_name": "城步苗族自治县",
+          "station_id": null,
+          "lat": 26.3636,
+          "lon": 110.3132
+        },
+        {
+          "county": "武冈市",
+          "full_name": "武冈市",
+          "station_id": null,
+          "lat": 26.7321,
+          "lon": 110.6368
+        },
+        {
+          "county": "邵东市",
+          "full_name": "邵东市",
+          "station_id": null,
+          "lat": 27.2573,
+          "lon": 111.7432
+        }
+      ]
+    },
+    {
+      "city": "岳阳市",
+      "full_city_name": "岳阳市",
+      "adcode": "430600",
+      "counties": [
+        {
+          "county": "岳阳楼区",
+          "full_name": "岳阳楼区",
+          "station_id": null,
+          "lat": 29.3668,
+          "lon": 113.1208
+        },
+        {
+          "county": "云溪区",
+          "full_name": "云溪区",
+          "station_id": null,
+          "lat": 29.4734,
+          "lon": 113.2739
+        },
+        {
+          "county": "君山区",
+          "full_name": "君山区",
+          "station_id": null,
+          "lat": 29.4381,
+          "lon": 113.0041
+        },
+        {
+          "county": "岳阳县",
+          "full_name": "岳阳县",
+          "station_id": null,
+          "lat": 29.1448,
+          "lon": 113.1161
+        },
+        {
+          "county": "华容县",
+          "full_name": "华容县",
+          "station_id": null,
+          "lat": 29.5241,
+          "lon": 112.5594
+        },
+        {
+          "county": "湘阴县",
+          "full_name": "湘阴县",
+          "station_id": null,
+          "lat": 28.6775,
+          "lon": 112.8897
+        },
+        {
+          "county": "平江县",
+          "full_name": "平江县",
+          "station_id": null,
+          "lat": 28.7015,
+          "lon": 113.5938
+        },
+        {
+          "county": "汨罗市",
+          "full_name": "汨罗市",
+          "station_id": null,
+          "lat": 28.8031,
+          "lon": 113.0794
+        },
+        {
+          "county": "临湘市",
+          "full_name": "临湘市",
+          "station_id": null,
+          "lat": 29.4716,
+          "lon": 113.4508
+        }
+      ]
+    },
+    {
+      "city": "常德市",
+      "full_city_name": "常德市",
+      "adcode": "430700",
+      "counties": [
+        {
+          "county": "武陵区",
+          "full_name": "武陵区",
+          "station_id": null,
+          "lat": 29.0405,
+          "lon": 111.6907
+        },
+        {
+          "county": "鼎城区",
+          "full_name": "鼎城区",
+          "station_id": null,
+          "lat": 29.0144,
+          "lon": 111.6853
+        },
+        {
+          "county": "安乡县",
+          "full_name": "安乡县",
+          "station_id": null,
+          "lat": 29.4145,
+          "lon": 112.1723
+        },
+        {
+          "county": "汉寿县",
+          "full_name": "汉寿县",
+          "station_id": null,
+          "lat": 28.9073,
+          "lon": 111.9685
+        },
+        {
+          "county": "澧县",
+          "full_name": "澧县",
+          "station_id": null,
+          "lat": 29.6426,
+          "lon": 111.7617
+        },
+        {
+          "county": "临澧县",
+          "full_name": "临澧县",
+          "station_id": null,
+          "lat": 29.4432,
+          "lon": 111.6456
+        },
+        {
+          "county": "桃源县",
+          "full_name": "桃源县",
+          "station_id": null,
+          "lat": 28.9027,
+          "lon": 111.4845
+        },
+        {
+          "county": "石门县",
+          "full_name": "石门县",
+          "station_id": null,
+          "lat": 29.5847,
+          "lon": 111.3791
+        },
+        {
+          "county": "津市市",
+          "full_name": "津市市",
+          "station_id": null,
+          "lat": 29.6309,
+          "lon": 111.8796
+        }
+      ]
+    },
+    {
+      "city": "张家界市",
+      "full_city_name": "张家界市",
+      "adcode": "430800",
+      "counties": [
+        {
+          "county": "永定区",
+          "full_name": "永定区",
+          "station_id": null,
+          "lat": 29.126,
+          "lon": 110.4846
+        },
+        {
+          "county": "武陵源区",
+          "full_name": "武陵源区",
+          "station_id": null,
+          "lat": 29.3478,
+          "lon": 110.5476
+        },
+        {
+          "county": "慈利县",
+          "full_name": "慈利县",
+          "station_id": null,
+          "lat": 29.4239,
+          "lon": 111.1327
+        },
+        {
+          "county": "桑植县",
+          "full_name": "桑植县",
+          "station_id": null,
+          "lat": 29.3999,
+          "lon": 110.164
+        }
+      ]
+    },
+    {
+      "city": "益阳市",
+      "full_city_name": "益阳市",
+      "adcode": "430900",
+      "counties": [
+        {
+          "county": "资阳区",
+          "full_name": "资阳区",
+          "station_id": null,
+          "lat": 28.5928,
+          "lon": 112.3308
+        },
+        {
+          "county": "赫山区",
+          "full_name": "赫山区",
+          "station_id": null,
+          "lat": 28.5683,
+          "lon": 112.3609
+        },
+        {
+          "county": "南县",
+          "full_name": "南县",
+          "station_id": null,
+          "lat": 29.3722,
+          "lon": 112.4104
+        },
+        {
+          "county": "桃江县",
+          "full_name": "桃江县",
+          "station_id": null,
+          "lat": 28.521,
+          "lon": 112.1397
+        },
+        {
+          "county": "安化县",
+          "full_name": "安化县",
+          "station_id": null,
+          "lat": 28.3774,
+          "lon": 111.2218
+        },
+        {
+          "county": "沅江市",
+          "full_name": "沅江市",
+          "station_id": null,
+          "lat": 28.8397,
+          "lon": 112.3611
+        }
+      ]
+    },
+    {
+      "city": "郴州市",
+      "full_city_name": "郴州市",
+      "adcode": "431000",
+      "counties": [
+        {
+          "county": "北湖区",
+          "full_name": "北湖区",
+          "station_id": null,
+          "lat": 25.7926,
+          "lon": 113.0322
+        },
+        {
+          "county": "苏仙区",
+          "full_name": "苏仙区",
+          "station_id": null,
+          "lat": 25.7932,
+          "lon": 113.0387
+        },
+        {
+          "county": "桂阳县",
+          "full_name": "桂阳县",
+          "station_id": null,
+          "lat": 25.7374,
+          "lon": 112.7345
+        },
+        {
+          "county": "宜章县",
+          "full_name": "宜章县",
+          "station_id": null,
+          "lat": 25.3943,
+          "lon": 112.9479
+        },
+        {
+          "county": "永兴县",
+          "full_name": "永兴县",
+          "station_id": null,
+          "lat": 26.1294,
+          "lon": 113.1148
+        },
+        {
+          "county": "嘉禾县",
+          "full_name": "嘉禾县",
+          "station_id": null,
+          "lat": 25.5873,
+          "lon": 112.3706
+        },
+        {
+          "county": "临武县",
+          "full_name": "临武县",
+          "station_id": null,
+          "lat": 25.2791,
+          "lon": 112.5646
+        },
+        {
+          "county": "汝城县",
+          "full_name": "汝城县",
+          "station_id": null,
+          "lat": 25.5538,
+          "lon": 113.6857
+        },
+        {
+          "county": "桂东县",
+          "full_name": "桂东县",
+          "station_id": null,
+          "lat": 26.0739,
+          "lon": 113.9459
+        },
+        {
+          "county": "安仁县",
+          "full_name": "安仁县",
+          "station_id": null,
+          "lat": 26.7086,
+          "lon": 113.2722
+        },
+        {
+          "county": "资兴市",
+          "full_name": "资兴市",
+          "station_id": null,
+          "lat": 25.9742,
+          "lon": 113.2368
+        }
+      ]
+    },
+    {
+      "city": "永州市",
+      "full_city_name": "永州市",
+      "adcode": "431100",
+      "counties": [
+        {
+          "county": "零陵区",
+          "full_name": "零陵区",
+          "station_id": null,
+          "lat": 26.2233,
+          "lon": 111.6263
+        },
+        {
+          "county": "冷水滩区",
+          "full_name": "冷水滩区",
+          "station_id": null,
+          "lat": 26.4344,
+          "lon": 111.6072
+        },
+        {
+          "county": "祁阳市",
+          "full_name": "祁阳市",
+          "station_id": null,
+          "lat": 26.5859,
+          "lon": 111.8573
+        },
+        {
+          "county": "东安县",
+          "full_name": "东安县",
+          "station_id": null,
+          "lat": 26.3973,
+          "lon": 111.313
+        },
+        {
+          "county": "双牌县",
+          "full_name": "双牌县",
+          "station_id": null,
+          "lat": 25.9594,
+          "lon": 111.6621
+        },
+        {
+          "county": "道县",
+          "full_name": "道县",
+          "station_id": null,
+          "lat": 25.5184,
+          "lon": 111.5916
+        },
+        {
+          "county": "江永县",
+          "full_name": "江永县",
+          "station_id": null,
+          "lat": 25.2682,
+          "lon": 111.3468
+        },
+        {
+          "county": "宁远县",
+          "full_name": "宁远县",
+          "station_id": null,
+          "lat": 25.5841,
+          "lon": 111.9445
+        },
+        {
+          "county": "蓝山县",
+          "full_name": "蓝山县",
+          "station_id": null,
+          "lat": 25.3753,
+          "lon": 112.1942
+        },
+        {
+          "county": "新田县",
+          "full_name": "新田县",
+          "station_id": null,
+          "lat": 25.9069,
+          "lon": 112.2203
+        },
+        {
+          "county": "江华县",
+          "full_name": "江华瑶族自治县",
+          "station_id": null,
+          "lat": 25.1826,
+          "lon": 111.5773
+        }
+      ]
+    },
+    {
+      "city": "怀化市",
+      "full_city_name": "怀化市",
+      "adcode": "431200",
+      "counties": [
+        {
+          "county": "沅陵县",
+          "full_name": "沅陵县",
+          "station_id": "57655",
+          "lat": 28.46,
+          "lon": 110.4
+        },
+        {
+          "county": "辰溪县",
+          "full_name": "辰溪县",
+          "station_id": "57658",
+          "lat": 28.01,
+          "lon": 110.18
+        },
+        {
+          "county": "麻阳县",
+          "full_name": "麻阳苗族自治县",
+          "station_id": "57743",
+          "lat": 27.87,
+          "lon": 109.8
+        },
+        {
+          "county": "溆浦县",
+          "full_name": "溆浦县",
+          "station_id": "57752",
+          "lat": 27.91,
+          "lon": 110.6
+        },
+        {
+          "county": "新晃县",
+          "full_name": "新晃侗族自治县",
+          "station_id": "57744",
+          "lat": 27.36,
+          "lon": 109.17
+        },
+        {
+          "county": "芷江县",
+          "full_name": "芷江侗族自治县",
+          "station_id": "57745",
+          "lat": 27.44,
+          "lon": 109.69
+        },
+        {
+          "county": "鹤城区",
+          "full_name": "鹤城区",
+          "station_id": "57749",
+          "lat": 27.56,
+          "lon": 110.0
+        },
+        {
+          "county": "中方县",
+          "full_name": "中方县",
+          "station_id": null,
+          "lat": 27.44,
+          "lon": 109.94
+        },
+        {
+          "county": "洪江市",
+          "full_name": "洪江市",
+          "station_id": "57754",
+          "lat": 27.19,
+          "lon": 109.81
+        },
+        {
+          "county": "洪江区",
+          "full_name": "洪江区",
+          "station_id": null,
+          "lat": 27.11,
+          "lon": 110.0
+        },
+        {
+          "county": "会同县",
+          "full_name": "会同县",
+          "station_id": "57842",
+          "lat": 26.88,
+          "lon": 109.72
+        },
+        {
+          "county": "靖州县",
+          "full_name": "靖州苗族侗族自治县",
+          "station_id": "57841",
+          "lat": 26.58,
+          "lon": 109.68
+        },
+        {
+          "county": "通道县",
+          "full_name": "通道侗族自治县",
+          "station_id": "57845",
+          "lat": 26.16,
+          "lon": 109.78
+        }
+      ]
+    },
+    {
+      "city": "娄底市",
+      "full_city_name": "娄底市",
+      "adcode": "431300",
+      "counties": [
+        {
+          "county": "娄星区",
+          "full_name": "娄星区",
+          "station_id": null,
+          "lat": 27.7266,
+          "lon": 112.0085
+        },
+        {
+          "county": "双峰县",
+          "full_name": "双峰县",
+          "station_id": null,
+          "lat": 27.4591,
+          "lon": 112.1982
+        },
+        {
+          "county": "新化县",
+          "full_name": "新化县",
+          "station_id": null,
+          "lat": 27.7375,
+          "lon": 111.3067
+        },
+        {
+          "county": "冷水江市",
+          "full_name": "冷水江市",
+          "station_id": null,
+          "lat": 27.6858,
+          "lon": 111.4347
+        },
+        {
+          "county": "涟源市",
+          "full_name": "涟源市",
+          "station_id": null,
+          "lat": 27.6923,
+          "lon": 111.6708
+        }
+      ]
+    },
+    {
+      "city": "湘西州",
+      "full_city_name": "湘西土家族苗族自治州",
+      "adcode": "433100",
+      "counties": [
+        {
+          "county": "吉首市",
+          "full_name": "吉首市",
+          "station_id": null,
+          "lat": 28.3148,
+          "lon": 109.7383
+        },
+        {
+          "county": "泸溪县",
+          "full_name": "泸溪县",
+          "station_id": null,
+          "lat": 28.2145,
+          "lon": 110.2144
+        },
+        {
+          "county": "凤凰县",
+          "full_name": "凤凰县",
+          "station_id": null,
+          "lat": 27.9483,
+          "lon": 109.5992
+        },
+        {
+          "county": "花垣县",
+          "full_name": "花垣县",
+          "station_id": null,
+          "lat": 28.5814,
+          "lon": 109.4791
+        },
+        {
+          "county": "保靖县",
+          "full_name": "保靖县",
+          "station_id": null,
+          "lat": 28.7096,
+          "lon": 109.6514
+        },
+        {
+          "county": "古丈县",
+          "full_name": "古丈县",
+          "station_id": null,
+          "lat": 28.617,
+          "lon": 109.9496
+        },
+        {
+          "county": "永顺县",
+          "full_name": "永顺县",
+          "station_id": null,
+          "lat": 28.9981,
+          "lon": 109.8533
+        },
+        {
+          "county": "龙山县",
+          "full_name": "龙山县",
+          "station_id": null,
+          "lat": 29.4534,
+          "lon": 109.4412
+        }
+      ]
+    }
+  ]
+}

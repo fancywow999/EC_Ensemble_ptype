@@ -1,0 +1,88 @@
+name: Hunan EC Ensemble Ptype Plotter
+
+on:
+  workflow_dispatch:
+    inputs:
+      init_utc:
+        description: "Optional UTC init time (YYYYMMDDHH, e.g. 2026120912). Leave empty for latest 00Z/12Z run."
+        required: false
+        default: ""
+        type: string
+      step_mode:
+        description: "Forecast step interval (6h = 41 steps 0-240h; full = 65 steps 0-144h@3h + 150-240h@6h)"
+        required: false
+        default: "6h"
+        type: choice
+        options:
+          - "6h"
+          - "full"
+      cities:
+        description: "Optional comma-separated city filter (e.g. 怀化市,长沙市). Leave empty for all 14 cities."
+        required: false
+        default: ""
+        type: string
+      skip_upload:
+        description: "Skip Jianguoyun WebDAV upload (dry-run / test mode)"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ec-hunan-ptype-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (ecCodes & CJK fonts)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libeccodes-dev \
+            libeccodes-tools \
+            fonts-noto-cjk \
+            fonts-liberation \
+            fontconfig
+          fc-cache -fv
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          rm -rf ~/.cache/matplotlib
+
+      - name: Run Hunan EC Ensemble Ptype Pipeline
+        env:
+          WEBDAV_USER: ${{ secrets.WEBDAV_USER }}
+          WEBDAV_PASS: ${{ secrets.WEBDAV_PASS }}
+          WEBDAV_URL: ${{ secrets.WEBDAV_URL }}
+          INPUT_INIT_UTC: ${{ inputs.init_utc }}
+          INPUT_STEP_MODE: ${{ inputs.step_mode }}
+          INPUT_CITIES: ${{ inputs.cities }}
+          INPUT_SKIP_UPLOAD: ${{ inputs.skip_upload }}
+        run: |
+          set -euo pipefail
+          STEP_MODE="${INPUT_STEP_MODE:-6h}"
+          ARGS=(--step-mode "$STEP_MODE" --workers 4)
+          if [ -n "$INPUT_INIT_UTC" ]; then
+            ARGS+=(--init-utc "$INPUT_INIT_UTC")
+          fi
+          if [ -n "$INPUT_CITIES" ]; then
+            ARGS+=(--cities "$INPUT_CITIES")
+          fi
+          if [ "$INPUT_SKIP_UPLOAD" = "true" ]; then
+            ARGS+=(--skip-upload)
+          fi
+          python main.py "${ARGS[@]}"

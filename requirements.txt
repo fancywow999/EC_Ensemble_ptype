@@ -1,0 +1,6 @@
+ecmwf-opendata>=0.3.18
+eccodes>=2.36.0
+numpy>=1.26.0
+matplotlib>=3.8.0
+Pillow>=10.0.0
+requests>=2.31.0

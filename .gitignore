@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Environment & Secrets (NEVER commit credentials to a public repo)
+.env
+.env.*
+!.env.example
+
+# Temporary meteorological data & generated images
+*.grib
+*.grib1
+*.grib2
+*.grb
+*.idx
+*.index
+*.nc
+*.npz
+output/
+cache/
+tmp/
+*.png
+*.jpg
+*.jpeg
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
