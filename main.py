@@ -113,7 +113,13 @@ def parse_args() -> argparse.Namespace:
         "--dpi",
         type=int,
         default=160,
-        help="出图分辨率 DPI（默认 160，搭配 64 色优化约 35-55 KB/张）",
+        help="单站图分辨率 DPI（默认 160，搭配 64 色优化约 35-55 KB/张）",
+    )
+    parser.add_argument(
+        "--overview-dpi",
+        type=int,
+        default=150,
+        help="各地市总览图分辨率 DPI（默认 150，搭配 40 色优化压缩体积）",
     )
     parser.add_argument(
         "--cities",
@@ -169,7 +175,7 @@ def main() -> None:
         workers=args.workers,
     )
 
-    # 2. 批量绘制并优化体积
+    # 2. 批量绘制县级单站图 + 各地市总览图并优化体积
     generated = plot_all_hunan_counties(
         stations=stations,
         init_bjt=dataset["init_bjt"],
@@ -178,6 +184,7 @@ def main() -> None:
         ptype_cube=dataset["ptype_cube"],
         out_root=Path(args.out_dir),
         dpi=args.dpi,
+        overview_dpi=args.overview_dpi,
     )
 
     # 3. 上传坚果云 WebDAV

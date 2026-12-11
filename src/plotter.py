@@ -162,10 +162,15 @@ def _compute_bar_widths(steps: np.ndarray) -> np.ndarray:
     return np.minimum(left_gap, right_gap) * 0.78
 
 
-def _save_optimized_png(fig: plt.Figure, out_path: Path, dpi: int = 160) -> int:
+def _save_optimized_png(
+    fig: plt.Figure,
+    out_path: Path,
+    dpi: int = 160,
+    quantize_colors: int = 64,
+) -> int:
     """
-    先高清晰度渲染至内存，再用 Pillow 做无抖动 64 色调色板索引优化后落盘，
-    大幅降低 PNG 文件体积（~35-55 KB/张）同时保持文字与色块锐利清晰。
+    先高清晰度渲染至内存，再用 Pillow 做无抖动自适应调色板索引量化 + PNG optimize 压缩，
+    大幅降低 PNG 文件体积（单站约 40 KB，总览图约 120-200 KB）同时保持文字与色块锐利清晰。
     """
     buf = io.BytesIO()
     fig.savefig(buf, format="png", dpi=dpi)
@@ -175,11 +180,11 @@ def _save_optimized_png(fig: plt.Figure, out_path: Path, dpi: int = 160) -> int:
     with Image.open(buf) as img:
         rgb = img.convert("RGB")
         quantized = rgb.quantize(
-            colors=64,
+            colors=quantize_colors,
             method=Image.Quantize.FASTOCTREE,
             dither=Image.Dither.NONE,
         )
-        quantized.save(out_path, format="PNG", optimize=True)
+        quantized.save(out_path, format="PNG", optimize=True, compress_level=9)
 
     return out_path.stat().st_size
 
@@ -310,6 +315,158 @@ def plot_county_chart(
         plt.close(fig)
 
 
+def plot_city_overview(
+    city: str,
+    city_items: List[Tuple[Dict, np.ndarray]],
+    init_bjt: dt.datetime,
+    steps: np.ndarray,
+    out_path: Path,
+    dpi: int = 150,
+) -> int:
+    """
+    绘制单个地级市/州各县市区降水类型概率总览拼图。
+    - 怀化市自动排除与鹤城区共享同一 0.25° 格点的中方县（保持 4×3 满排 12 站）
+    - 其他地市根据县市区数量自适应网格（4 站用 2×2，其余用 3 列 2×3 / 3×3 / 4×3）
+    - 采用物理英寸定高顶部标题与图例区，确保不同行数的地市顶部间距同样紧凑协调
+    - 保持 150 DPI 并结合 40 色无抖动量化 + 最高级 PNG 压缩控制体积
+    """
+    if city == "怀化市":
+        filtered = [(st, cube) for st, cube in city_items if st["county"] != "中方县"]
+    else:
+        filtered = list(city_items)
+
+    n_panels = len(filtered)
+    if n_panels == 0:
+        return 0
+
+    ncols = 2 if n_panels <= 4 else 3
+    nrows = (n_panels + ncols - 1) // ncols
+
+    # 基于固定物理英寸计算画布与顶部留白，保证 2/3/4 行地市顶部排版一致紧凑
+    fig_w = 14.8 if ncols == 2 else 20.5
+    header_in = 2.05 if ncols == 2 else 2.20
+    row_h_in = 3.05 if ncols == 2 else 2.95
+    bottom_in = 0.52
+    fig_h = header_in + nrows * row_h_in + bottom_in
+
+    fig, axes = plt.subplots(nrows, ncols, figsize=(fig_w, fig_h), dpi=dpi)
+    fig.patch.set_facecolor("#FFFFFF")
+    axes_flat = np.atleast_1d(axes).ravel()
+
+    x = steps.astype(np.float64)
+    widths = _compute_bar_widths(steps)
+    pad = widths[0] * 0.72
+
+    tick_steps = [int(s) for s in steps if int(s) % 24 == 0]
+    tick_labels = [(init_bjt + dt.timedelta(hours=s)).strftime("%m-%d") for s in tick_steps]
+
+    for panel_idx, (st, station_cube) in enumerate(filtered):
+        ax = axes_flat[panel_idx]
+        ax.set_facecolor("#FAFBFC")
+        probs = _compute_probabilities(station_cube)
+        bottom = np.zeros_like(x, dtype=np.float64)
+        for code, _, color in PTYPE_SPEC:
+            vals = probs[code]
+            ax.bar(
+                x,
+                vals,
+                width=widths,
+                bottom=bottom,
+                color=color,
+                edgecolor="white",
+                linewidth=0.2,
+                zorder=3,
+            )
+            bottom += vals
+
+        ax.set_ylim(0, 100)
+        ax.set_yticks([0, 50, 100])
+        ax.set_xlim(x[0] - pad, x[-1] + pad)
+        ax.yaxis.grid(True, linestyle="--", linewidth=0.5, color="#CBD5E1", alpha=0.8, zorder=1)
+        ax.set_axisbelow(True)
+
+        ax.set_xticks(tick_steps)
+        ax.set_xticklabels(tick_labels, fontsize=11.5, color="#334155")
+        ax.tick_params(axis="y", labelsize=11.5, colors="#334155")
+        for s_name, sp in ax.spines.items():
+            sp.set_color("#475569" if s_name in ("bottom", "left") else "#CBD5E1")
+            sp.set_linewidth(0.85 if s_name in ("bottom", "left") else 0.65)
+
+        station_id = st.get("station_id")
+        suffix = f"（{station_id}）" if station_id else ""
+        _add_bold_prefix_title(
+            ax,
+            bold_text=st["county"],
+            normal_text=suffix,
+            x=0.0,
+            y=1.028,
+            fontsize=16.0,
+            color="#0F172A",
+        )
+        ax.text(
+            1.0,
+            1.03,
+            f"{st['lat']:.2f}°N, {st['lon']:.2f}°E",
+            transform=ax.transAxes,
+            fontsize=11.8,
+            color="#475569",
+            ha="right",
+            va="bottom",
+        )
+        if panel_idx % ncols == 0:
+            ax.set_ylabel("概率（%）", fontsize=13.5, color="#1E293B")
+
+    # 隐藏尾部空位子图
+    for extra_idx in range(n_panels, len(axes_flat)):
+        axes_flat[extra_idx].axis("off")
+
+    title_fs = 24.0 if ncols == 2 else 30.0
+    legend_fs = 16.5 if ncols == 2 else 22.0
+    title_top_in = 0.36 if ncols == 2 else 0.44
+    legend_top_in = 0.86 if ncols == 2 else 0.96
+
+    fig.suptitle(
+        f"{city}各县市区降水类型概率预报总览（起报时间：{init_bjt.strftime('%Y-%m-%d %H')} BJT）",
+        fontsize=title_fs,
+        color="#0F172A",
+        y=1.0 - title_top_in / fig_h,
+    )
+
+    handles = [
+        mpatches.Patch(facecolor=color, edgecolor="#94A3B8", linewidth=0.8, label=name)
+        for _, name, color in PTYPE_SPEC
+    ]
+    fig.legend(
+        handles=handles,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 1.0 - legend_top_in / fig_h),
+        ncol=len(PTYPE_SPEC),
+        frameon=True,
+        facecolor="#FFFFFF",
+        edgecolor="#CBD5E1",
+        fontsize=legend_fs,
+        handlelength=1.8 if ncols == 2 else 2.1,
+        handleheight=1.15 if ncols == 2 else 1.25,
+        columnspacing=0.95 if ncols == 2 else 1.35,
+        handletextpad=0.45 if ncols == 2 else 0.5,
+        borderpad=0.48 if ncols == 2 else 0.55,
+    )
+
+    plt.subplots_adjust(
+        left=0.068 if ncols == 2 else 0.052,
+        right=0.985,
+        top=1.0 - header_in / fig_h,
+        bottom=bottom_in / fig_h,
+        wspace=0.14,
+        hspace=0.40,
+    )
+    try:
+        # 150 DPI + 40 色无抖动量化 + 最高级 deflate 压缩，清晰且体积小
+        return _save_optimized_png(fig, out_path, dpi=dpi, quantize_colors=40)
+    finally:
+        plt.close(fig)
+
+
 def plot_all_hunan_counties(
     stations: List[Dict],
     init_bjt: dt.datetime,
@@ -318,15 +475,20 @@ def plot_all_hunan_counties(
     ptype_cube: np.ndarray,
     out_root: Path,
     dpi: int = 160,
+    overview_dpi: int = 150,
 ) -> List[Tuple[str, str, Path]]:
     """
-    批量绘制湖南省全部县市区图片。
-    目录结构：{out_root}/{init_bjt_str}/{地级市名}/{县市区名}_{init_bjt_str}起报.png
+    批量绘制湖南省全部县市区单站图以及每个地级市/州的总览图。
+    目录结构：
+      - 单站图：{out_root}/{init_bjt_str}/{地级市名}/{县市区名}_{init_bjt_str}起报.png
+      - 总览图：{out_root}/{init_bjt_str}/{地级市名}/00_{地级市名}各县市区降水类型概率总览_{init_bjt_str}起报.png
     返回: [(city, filename, local_path), ...]
     """
     setup_fonts()
     generated: List[Tuple[str, str, Path]] = []
-    total_png_bytes = 0
+    city_groups: Dict[str, List[Tuple[Dict, np.ndarray]]] = {}
+    county_png_bytes = 0
+    overview_png_bytes = 0
 
     for idx, st in enumerate(stations):
         city = st["city"]
@@ -341,15 +503,36 @@ def plot_all_hunan_counties(
             out_path=out_path,
             dpi=dpi,
         )
-        total_png_bytes += nbytes
+        county_png_bytes += nbytes
         generated.append((city, filename, out_path))
+        city_groups.setdefault(city, []).append((st, ptype_cube[idx]))
 
-    avg_kb = (total_png_bytes / len(generated) / 1024) if generated else 0.0
+    # 为每个地级市/自治州绘制一张 150 DPI 总览图
+    for city, city_items in city_groups.items():
+        ov_filename = f"00_{city}各县市区降水类型概率总览_{init_bjt_str}起报.png"
+        ov_path = out_root / init_bjt_str / city / ov_filename
+        ov_bytes = plot_city_overview(
+            city=city,
+            city_items=city_items,
+            init_bjt=init_bjt,
+            steps=steps,
+            out_path=ov_path,
+            dpi=overview_dpi,
+        )
+        if ov_bytes > 0:
+            overview_png_bytes += ov_bytes
+            generated.append((city, ov_filename, ov_path))
+
+    n_counties = len(stations)
+    n_overviews = len(city_groups)
+    total_bytes = county_png_bytes + overview_png_bytes
     logger.info(
-        "湖南省全部 %d 个县市区出图完成！总计 %.2f MB（平均 %.1f KB/张），目录：%s",
-        len(generated),
-        total_png_bytes / 1024 / 1024,
-        avg_kb,
+        "出图完成：单站图 %d 张（平均 %.1f KB）+ 地市总览图 %d 张（平均 %.1f KB），总计 %.2f MB，目录：%s",
+        n_counties,
+        (county_png_bytes / n_counties / 1024) if n_counties else 0.0,
+        n_overviews,
+        (overview_png_bytes / n_overviews / 1024) if n_overviews else 0.0,
+        total_bytes / 1024 / 1024,
         out_root / init_bjt_str,
     )
     return generated
