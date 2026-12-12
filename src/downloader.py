@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import os
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -27,20 +27,28 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import eccodes
 import numpy as np
-from ecmwf.opendata import Client
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SOURCES: Tuple[str, ...] = ("aws", "azure", "ecmwf")
+# 默认数据源优先级：
+# 1. azure ：GitHub Actions 运行在微软 Azure 机房内，Azure->Azure 骨干网极速且无 503 SlowDown
+# 2. ecmwf ：官方首发最快（03:40/15:40），错峰 15 分钟后非常稳定
+# 3. google：GCS 全球 CDN，无 S3 SlowDown
+# 4. aws   ：S3 公开桶在 15:45-17:00 高峰易触发全局 503 SlowDown，放在兜底顺位
+DEFAULT_SOURCES: Tuple[str, ...] = ("azure", "ecmwf", "google", "aws")
 
 _MULTIURL_PATCHED = False
 
 
-def _configure_fast_multiurl_retry(max_tries: int = 3, retry_after: Tuple[int, int, int] = (3, 10, 2)) -> None:
+def _configure_fast_multiurl_retry(
+    max_tries: int = 3,
+    retry_after: Tuple[int, int, int] = (3, 10, 2),
+) -> None:
     """
-    ecmwf-opendata 底层依赖 multiurl.robust，默认遇到 503/断连会硬睡 120 秒并重试 500 次，
-    导致外层多源故障切换迟迟无法触发。此处将单源底层重试收敛为快速退避（3s -> 6s，最多 3 次），
-    确保某源拥堵或报 503 时在 ~10 秒内迅速失败并切到下一健康镜像。
+    彻底覆盖 multiurl / ecmwf-opendata 默认的 500 次 × 120 秒死等重试策略：
+    1. 覆盖 multiurl.http.HTTPDownloaderBase.__init__，限制单源 maximum_retries 与 retry_after
+    2. 覆盖 multiurl.http.robust 及 sys.modules 中所有已按值导入 robust 的模块引用
+    这样任一数据源报 503 / SlowDown / 断连时，约 10 秒内即快速失败并切换至下一个健康源。
     """
     global _MULTIURL_PATCHED
     if _MULTIURL_PATCHED:
@@ -50,22 +58,50 @@ def _configure_fast_multiurl_retry(max_tries: int = 3, retry_after: Tuple[int, i
         import multiurl.http as mu_http
 
         orig_robust = mu_http.robust
+        orig_init = mu_http.HTTPDownloaderBase.__init__
 
-        def _fast_robust_compat(call, maximum_tries=500, retry_after=120, mirrors=None):
+        def _fast_robust(call, maximum_tries=500, retry_after_arg=120, mirrors=None):
             capped_tries = min(int(maximum_tries), max_tries)
-            fast_ra = retry_after if (isinstance(retry_after, (int, float)) and retry_after >= 30) else retry_after
-            if isinstance(retry_after, (int, float)) and retry_after >= 30:
-                fast_ra = retry_after_cfg
+            if isinstance(retry_after_arg, (int, float)) and retry_after_arg >= 30:
+                fast_ra = retry_after
+            else:
+                fast_ra = retry_after_arg
             return orig_robust(call, maximum_tries=capped_tries, retry_after=fast_ra, mirrors=mirrors)
 
-        retry_after_cfg = retry_after
-        mu_http.robust = _fast_robust_compat
+        def _fast_robust_sig(call, maximum_tries=500, retry_after=120, mirrors=None):
+            return _fast_robust(call, maximum_tries=maximum_tries, retry_after_arg=retry_after, mirrors=mirrors)
+
+        def _fast_init(self, *args, **kwargs):
+            if "maximum_retries" in kwargs:
+                kwargs["maximum_retries"] = min(int(kwargs["maximum_retries"]), max_tries)
+            else:
+                kwargs["maximum_retries"] = max_tries
+            ra = kwargs.get("retry_after", 120)
+            if isinstance(ra, (int, float)) and ra >= 30:
+                kwargs["retry_after"] = retry_after
+            return orig_init(self, *args, **kwargs)
+
+        mu_http.HTTPDownloaderBase.__init__ = _fast_init
+        mu_http.robust = _fast_robust_sig
         if hasattr(multiurl, "robust"):
-            multiurl.robust = _fast_robust_compat
+            multiurl.robust = _fast_robust_sig
+
+        # 同步替换所有已提前通过 `from multiurl import robust` 绑定旧函数引用的模块
+        for mod_name, mod in list(sys.modules.items()):
+            if mod is None or not (mod_name.startswith("multiurl") or mod_name.startswith("ecmwf")):
+                continue
+            if getattr(mod, "robust", None) is orig_robust:
+                setattr(mod, "robust", _fast_robust_sig)
+
         _MULTIURL_PATCHED = True
-        logger.info("已启用 multiurl 快速重试策略（max_tries=%d, retry_after=%s）", max_tries, retry_after)
+        logger.info("已启用 multiurl 全局快速重试策略（max_tries=%d, retry_after=%s）", max_tries, retry_after)
     except Exception as exc:
-        logger.debug("跳过 multiurl 快速重试配置（使用默认行为）：%s", exc)
+        logger.warning("multiurl 快速重试配置未生效（使用默认行为）：%s", exc)
+
+
+# 在导入 ecmwf.opendata.Client 前先修补 multiurl，确保其所有子模块直接绑定快速重试版本
+_configure_fast_multiurl_retry()
+from ecmwf.opendata import Client  # noqa: E402
 
 
 class SourceManager:
@@ -118,13 +154,15 @@ def _run_with_timeout(fn, timeout_sec: float):
 
 def detect_latest_init_utc(
     sources: Sequence[str] = DEFAULT_SOURCES,
-    timeout_sec: float = 45.0,
-) -> Tuple[dt.datetime, str]:
+    timeout_sec: float = 35.0,
+) -> Tuple[dt.datetime, List[str]]:
     """
-    自动识别最新可用且已发布完整 0-240h 的 00Z / 12Z 起报时次（UTC）。
-    通过查询 step=240 的 enfo/pf/ptype，天然跳过 06Z/18Z（仅 144h）及尚未发布的半成品时次。
+    同时向各数据源探测最新可用且已发布完整 0-240h 的 00Z / 12Z 起报时次（UTC），
+    取全局最新时次（避免因某镜像延迟几分钟而误拉前一报旧数据），
+    并返回按原始优先级排序的“已就绪该最新时次”的数据源列表。
     """
     socket.setdefaulttimeout(timeout_sec)
+    probed: List[Tuple[str, dt.datetime]] = []
     last_err: Optional[Exception] = None
 
     for src in sources:
@@ -133,26 +171,39 @@ def detect_latest_init_utc(
 
             def _probe() -> dt.datetime:
                 client = Client(source=src, model="ifs", resol="0p25")
-                latest = client.latest(
+                return client.latest(
                     stream="enfo",
                     type="pf",
                     step=240,
                     param="ptype",
                 )
-                return latest
 
             latest_dt = _run_with_timeout(_probe, timeout_sec=timeout_sec)
             if latest_dt.tzinfo is not None:
                 latest_dt = latest_dt.astimezone(dt.timezone.utc).replace(tzinfo=None)
             if latest_dt.hour not in (0, 12):
                 raise ValueError(f"探测到非 00Z/12Z 时次：{latest_dt.isoformat()}")
-            logger.info("数据源 [%s] 探测成功：最新起报时间 %s UTC", src, latest_dt.strftime("%Y-%m-%d %H"))
-            return latest_dt, src
+            logger.info("数据源 [%s] 最新完整时次：%s UTC", src, latest_dt.strftime("%Y-%m-%d %H"))
+            probed.append((src, latest_dt))
         except Exception as exc:
             last_err = exc
-            logger.warning("数据源 [%s] 探测最新时次失败：%s，切换下一备用源 ...", src, exc)
+            logger.warning("数据源 [%s] 探测最新时次失败：%s", src, exc)
 
-    raise RuntimeError(f"所有数据源 {list(sources)} 均无法探测最新可用起报时次，最后错误：{last_err}")
+    if not probed:
+        raise RuntimeError(f"所有数据源 {list(sources)} 均无法探测最新可用起报时次，最后错误：{last_err}")
+
+    newest_dt = max(dt_val for _, dt_val in probed)
+    ready_sources = [src for src, dt_val in probed if dt_val == newest_dt]
+    lagging_sources = [src for src in sources if src not in ready_sources]
+    # 已就绪最新时次的源排在前面，尚未同步的源排在后面（下载过程中可能随后补齐）
+    ordered = ready_sources + lagging_sources
+    logger.info(
+        "全局锁定最新起报时次：%s UTC | 已就绪源：%s | 滞后/备用源：%s",
+        newest_dt.strftime("%Y-%m-%d %H"),
+        ", ".join(ready_sources),
+        ", ".join(lagging_sources) or "无",
+    )
+    return newest_dt, ordered
 
 
 def _retrieve_with_failover(
@@ -368,8 +419,8 @@ def fetch_hunan_ptype_ensemble(
 
     source_mgr = SourceManager(sources)
     if init_utc is None:
-        init_utc, primary_src = detect_latest_init_utc(sources=source_mgr.ordered())
-        source_mgr.promote(primary_src)
+        init_utc, ready_ordered = detect_latest_init_utc(sources=source_mgr.ordered())
+        source_mgr = SourceManager(ready_ordered)
 
     init_bjt = init_utc + dt.timedelta(hours=8)
     init_bjt_str = init_bjt.strftime("%Y%m%d%H")

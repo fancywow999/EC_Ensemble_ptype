@@ -89,8 +89,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--sources",
         type=str,
-        default="aws,azure,ecmwf",
-        help="逗号分隔的数据源容错顺序（默认：aws,azure,ecmwf，优先 AWS S3 避开官方高峰 503）",
+        default="azure,ecmwf,google,aws",
+        help="逗号分隔的数据源容错顺序（默认：azure,ecmwf,google,aws；GitHub Actions 内网直连 Azure 无 503 限流）",
     )
     parser.add_argument(
         "--workers",
