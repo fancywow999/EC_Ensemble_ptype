@@ -31,7 +31,70 @@ from ecmwf.opendata import Client
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SOURCES: Tuple[str, ...] = ("ecmwf", "aws", "azure")
+DEFAULT_SOURCES: Tuple[str, ...] = ("aws", "azure", "ecmwf")
+
+_MULTIURL_PATCHED = False
+
+
+def _configure_fast_multiurl_retry(max_tries: int = 3, retry_after: Tuple[int, int, int] = (3, 10, 2)) -> None:
+    """
+    ecmwf-opendata 底层依赖 multiurl.robust，默认遇到 503/断连会硬睡 120 秒并重试 500 次，
+    导致外层多源故障切换迟迟无法触发。此处将单源底层重试收敛为快速退避（3s -> 6s，最多 3 次），
+    确保某源拥堵或报 503 时在 ~10 秒内迅速失败并切到下一健康镜像。
+    """
+    global _MULTIURL_PATCHED
+    if _MULTIURL_PATCHED:
+        return
+    try:
+        import multiurl
+        import multiurl.http as mu_http
+
+        orig_robust = mu_http.robust
+
+        def _fast_robust_compat(call, maximum_tries=500, retry_after=120, mirrors=None):
+            capped_tries = min(int(maximum_tries), max_tries)
+            fast_ra = retry_after if (isinstance(retry_after, (int, float)) and retry_after >= 30) else retry_after
+            if isinstance(retry_after, (int, float)) and retry_after >= 30:
+                fast_ra = retry_after_cfg
+            return orig_robust(call, maximum_tries=capped_tries, retry_after=fast_ra, mirrors=mirrors)
+
+        retry_after_cfg = retry_after
+        mu_http.robust = _fast_robust_compat
+        if hasattr(multiurl, "robust"):
+            multiurl.robust = _fast_robust_compat
+        _MULTIURL_PATCHED = True
+        logger.info("已启用 multiurl 快速重试策略（max_tries=%d, retry_after=%s）", max_tries, retry_after)
+    except Exception as exc:
+        logger.debug("跳过 multiurl 快速重试配置（使用默认行为）：%s", exc)
+
+
+class SourceManager:
+    """
+    线程安全的全局数据源优先级管理器（Sticky Failover）：
+    - 某数据源出现 503 / 断连 / 超时后，自动将其全局降级到优先级队列末尾
+    - 后续所有预报时效和并发线程将直接从当前健康的首选源拉取，避免重复撞墙
+    """
+
+    def __init__(self, sources: Sequence[str]) -> None:
+        self._sources: List[str] = list(dict.fromkeys(sources))
+        self._lock = threading.Lock()
+
+    def ordered(self) -> List[str]:
+        with self._lock:
+            return list(self._sources)
+
+    def promote(self, src: str) -> None:
+        with self._lock:
+            if src in self._sources and self._sources[0] != src:
+                self._sources.remove(src)
+                self._sources.insert(0, src)
+
+    def demote(self, src: str) -> None:
+        with self._lock:
+            if src in self._sources and len(self._sources) > 1 and self._sources[-1] != src:
+                self._sources.remove(src)
+                self._sources.append(src)
+                logger.warning("已将故障/拥堵数据源 [%s] 全局降级，当前源优先级：%s", src, " -> ".join(self._sources))
 
 
 def get_steps(step_mode: str = "6h") -> List[int]:
@@ -95,49 +158,51 @@ def detect_latest_init_utc(
 def _retrieve_with_failover(
     request: Dict,
     target_path: Path,
-    sources: Sequence[str],
+    source_mgr: SourceManager,
     timeout_sec: float,
 ) -> Tuple[str, int]:
     """
-    按顺序尝试多个数据源执行 client.retrieve；
-    任一源失败或超时后立即清理残留临时文件并自动切换到下一备用源。
+    按当前全局优先级依次尝试多个数据源执行 client.retrieve；
+    任一源失败或超时后立即清理残留临时文件、将该源全局降级到队尾，并切到下一健康备用源。
     """
     last_err: Optional[Exception] = None
-    for src in sources:
-        for attempt in range(1, 3):
-            if target_path.exists():
-                target_path.unlink(missing_ok=True)
-            try:
-                def _do_retrieve() -> None:
-                    client = Client(
-                        source=src,
-                        model="ifs",
-                        resol="0p25",
-                        preserve_request_order=False,
-                    )
-                    client.retrieve(**request, target=str(target_path))
+    tried: set[str] = set()
+    candidates = source_mgr.ordered()
 
-                _run_with_timeout(_do_retrieve, timeout_sec=timeout_sec)
-                if not target_path.exists() or target_path.stat().st_size == 0:
-                    raise IOError("下载完成但目标 GRIB2 文件为空")
-                return src, target_path.stat().st_size
-            except Exception as exc:
-                last_err = exc
-                target_path.unlink(missing_ok=True)
-                logger.warning(
-                    "source=%s 第 %d 次拉取 step=%s type=%s 失败：%s",
-                    src,
-                    attempt,
-                    request.get("step"),
-                    request.get("type"),
-                    exc,
+    for src in candidates:
+        if src in tried:
+            continue
+        tried.add(src)
+        if target_path.exists():
+            target_path.unlink(missing_ok=True)
+        try:
+            def _do_retrieve() -> None:
+                client = Client(
+                    source=src,
+                    model="ifs",
+                    resol="0p25",
+                    preserve_request_order=False,
                 )
-                if attempt == 1:
-                    time.sleep(2.0)
-        logger.warning("数据源 [%s] 连续失败，自动切换下一个备用源 ...", src)
+                client.retrieve(**request, target=str(target_path))
+
+            _run_with_timeout(_do_retrieve, timeout_sec=timeout_sec)
+            if not target_path.exists() or target_path.stat().st_size == 0:
+                raise IOError("下载完成但目标 GRIB2 文件为空")
+            return src, target_path.stat().st_size
+        except Exception as exc:
+            last_err = exc
+            target_path.unlink(missing_ok=True)
+            logger.warning(
+                "source=%s 拉取 step=%s type=%s 失败：%s，立即切换下一备用源 ...",
+                src,
+                request.get("step"),
+                request.get("type"),
+                exc,
+            )
+            source_mgr.demote(src)
 
     raise RuntimeError(
-        f"请求 {request} 在所有数据源 {list(sources)} 均失败，最后错误：{last_err}"
+        f"请求 {request} 在所有数据源 {candidates} 均失败，最后错误：{last_err}"
     )
 
 
@@ -206,7 +271,7 @@ def _fetch_single_step(
     init_utc: dt.datetime,
     step: int,
     stations: List[Dict],
-    sources: Sequence[str],
+    source_mgr: SourceManager,
     include_control: bool,
     tmp_dir: Path,
     step_timeout_sec: float,
@@ -231,7 +296,7 @@ def _fetch_single_step(
             "param": "ptype",
         }
         used_src, pf_bytes = _retrieve_with_failover(
-            pf_req, pf_path, sources=sources, timeout_sec=step_timeout_sec
+            pf_req, pf_path, source_mgr=source_mgr, timeout_sec=step_timeout_sec
         )
         total_bytes += pf_bytes
         member_map, matched_coords = _decode_grib_file_to_stations(pf_path, stations)
@@ -251,7 +316,7 @@ def _fetch_single_step(
             }
             try:
                 _, ctrl_bytes = _retrieve_with_failover(
-                    ctrl_req_oper, ctrl_path, sources=sources, timeout_sec=90.0
+                    ctrl_req_oper, ctrl_path, source_mgr=source_mgr, timeout_sec=60.0
                 )
             except Exception:
                 ctrl_req_cf = {
@@ -263,7 +328,7 @@ def _fetch_single_step(
                     "param": "ptype",
                 }
                 _, ctrl_bytes = _retrieve_with_failover(
-                    ctrl_req_cf, ctrl_path, sources=sources, timeout_sec=90.0
+                    ctrl_req_cf, ctrl_path, source_mgr=source_mgr, timeout_sec=60.0
                 )
             total_bytes += ctrl_bytes
             ctrl_map, _ = _decode_grib_file_to_stations(ctrl_path, stations)
@@ -284,7 +349,7 @@ def fetch_hunan_ptype_ensemble(
     sources: Sequence[str] = DEFAULT_SOURCES,
     include_control: bool = True,
     workers: int = 4,
-    step_timeout_sec: float = 240.0,
+    step_timeout_sec: float = 150.0,
 ) -> Dict:
     """
     下载并提取湖南省全部站点 0-240h ECMWF 集合预报 ptype 数据立方体。
@@ -298,15 +363,13 @@ def fetch_hunan_ptype_ensemble(
       - total_grib_bytes: int
     """
     t0 = time.time()
-    socket.setdefaulttimeout(60.0)
+    socket.setdefaulttimeout(45.0)
+    _configure_fast_multiurl_retry()
 
-    ordered_sources = list(sources)
+    source_mgr = SourceManager(sources)
     if init_utc is None:
-        init_utc, primary_src = detect_latest_init_utc(sources=ordered_sources)
-        # 将刚探测成功的源置于首位，减少后续步骤无谓重试
-        if primary_src in ordered_sources:
-            ordered_sources.remove(primary_src)
-            ordered_sources.insert(0, primary_src)
+        init_utc, primary_src = detect_latest_init_utc(sources=source_mgr.ordered())
+        source_mgr.promote(primary_src)
 
     init_bjt = init_utc + dt.timedelta(hours=8)
     init_bjt_str = init_bjt.strftime("%Y%m%d%H")
@@ -318,7 +381,7 @@ def fetch_hunan_ptype_ensemble(
         init_bjt.strftime("%Y-%m-%d %H"),
         step_mode,
         len(steps),
-        " -> ".join(ordered_sources),
+        " -> ".join(source_mgr.ordered()),
     )
 
     step_results: Dict[int, Dict[str, np.ndarray]] = {}
@@ -336,7 +399,7 @@ def fetch_hunan_ptype_ensemble(
                     init_utc,
                     s,
                     stations,
-                    ordered_sources,
+                    source_mgr,
                     include_control,
                     tmp_dir,
                     step_timeout_sec,
