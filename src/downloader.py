@@ -60,16 +60,17 @@ def _configure_fast_multiurl_retry(
         orig_robust = mu_http.robust
         orig_init = mu_http.HTTPDownloaderBase.__init__
 
-        def _fast_robust(call, maximum_tries=500, retry_after_arg=120, mirrors=None):
+        def _fast_robust_sig(call, maximum_tries=500, retry_after=120, *args, **kwargs):
             capped_tries = min(int(maximum_tries), max_tries)
-            if isinstance(retry_after_arg, (int, float)) and retry_after_arg >= 30:
-                fast_ra = retry_after
+            if isinstance(retry_after, (int, float)) and retry_after >= 30:
+                fast_ra = retry_after_cfg
             else:
-                fast_ra = retry_after_arg
-            return orig_robust(call, maximum_tries=capped_tries, retry_after=fast_ra, mirrors=mirrors)
+                fast_ra = retry_after
+            if "use_server_retry_after" in kwargs:
+                kwargs["use_server_retry_after"] = False
+            return orig_robust(call, capped_tries, fast_ra, *args, **kwargs)
 
-        def _fast_robust_sig(call, maximum_tries=500, retry_after=120, mirrors=None):
-            return _fast_robust(call, maximum_tries=maximum_tries, retry_after_arg=retry_after, mirrors=mirrors)
+        retry_after_cfg = retry_after
 
         def _fast_init(self, *args, **kwargs):
             if "maximum_retries" in kwargs:
@@ -211,49 +212,66 @@ def _retrieve_with_failover(
     target_path: Path,
     source_mgr: SourceManager,
     timeout_sec: float,
+    max_rounds: int = 2,
+    round_wait_sec: float = 25.0,
 ) -> Tuple[str, int]:
     """
     按当前全局优先级依次尝试多个数据源执行 client.retrieve；
     任一源失败或超时后立即清理残留临时文件、将该源全局降级到队尾，并切到下一健康备用源。
+    若一整轮所有源均失败（如瞬时 503 或部分镜像尚未同步完），间隔 round_wait_sec 秒后再重试一轮，
+    仍失败则干净报错退出（不会无限死等，也不会静默退回拉取前一报旧数据）。
     """
     last_err: Optional[Exception] = None
-    tried: set[str] = set()
-    candidates = source_mgr.ordered()
+    for rnd in range(1, max_rounds + 1):
+        tried: set[str] = set()
+        candidates = source_mgr.ordered()
 
-    for src in candidates:
-        if src in tried:
-            continue
-        tried.add(src)
-        if target_path.exists():
-            target_path.unlink(missing_ok=True)
-        try:
-            def _do_retrieve() -> None:
-                client = Client(
-                    source=src,
-                    model="ifs",
-                    resol="0p25",
-                    preserve_request_order=False,
+        for src in candidates:
+            if src in tried:
+                continue
+            tried.add(src)
+            if target_path.exists():
+                target_path.unlink(missing_ok=True)
+            try:
+                def _do_retrieve() -> None:
+                    client = Client(
+                        source=src,
+                        model="ifs",
+                        resol="0p25",
+                        preserve_request_order=False,
+                    )
+                    client.retrieve(**request, target=str(target_path))
+
+                _run_with_timeout(_do_retrieve, timeout_sec=timeout_sec)
+                if not target_path.exists() or target_path.stat().st_size == 0:
+                    raise IOError("下载完成但目标 GRIB2 文件为空")
+                return src, target_path.stat().st_size
+            except Exception as exc:
+                last_err = exc
+                target_path.unlink(missing_ok=True)
+                logger.warning(
+                    "[第%d轮] source=%s 拉取 step=%s type=%s 失败：%s，切换下一备用源 ...",
+                    rnd,
+                    src,
+                    request.get("step"),
+                    request.get("type"),
+                    exc,
                 )
-                client.retrieve(**request, target=str(target_path))
+                source_mgr.demote(src)
 
-            _run_with_timeout(_do_retrieve, timeout_sec=timeout_sec)
-            if not target_path.exists() or target_path.stat().st_size == 0:
-                raise IOError("下载完成但目标 GRIB2 文件为空")
-            return src, target_path.stat().st_size
-        except Exception as exc:
-            last_err = exc
-            target_path.unlink(missing_ok=True)
+        if rnd < max_rounds:
             logger.warning(
-                "source=%s 拉取 step=%s type=%s 失败：%s，立即切换下一备用源 ...",
-                src,
+                "第 %d 轮所有源均未成功（step=%s type=%s），%.0f 秒后进行第 %d 轮重试 ...",
+                rnd,
                 request.get("step"),
                 request.get("type"),
-                exc,
+                round_wait_sec,
+                rnd + 1,
             )
-            source_mgr.demote(src)
+            time.sleep(round_wait_sec)
 
     raise RuntimeError(
-        f"请求 {request} 在所有数据源 {candidates} 均失败，最后错误：{last_err}"
+        f"请求 {request} 经 {max_rounds} 轮在所有数据源均失败，最后错误：{last_err}"
     )
 
 
