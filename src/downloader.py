@@ -153,50 +153,100 @@ def _run_with_timeout(fn, timeout_sec: float):
             raise TimeoutError(f"操作超时（>{timeout_sec:.0f}s）") from exc
 
 
+def _expected_latest_init_utc(now_utc: Optional[dt.datetime] = None) -> dt.datetime:
+    """
+    根据当前 UTC 时间推算理论上应已发布的最新 00Z / 12Z 起报时次：
+    - 07:35 ～ 19:34 UTC（北京时 15:35 ～ 次日 03:34）：预期最新为当日 00Z
+    - 19:35 ～ 次日 07:34 UTC（北京时 03:35 ～ 15:34）：预期最新为最近一个 12Z
+    """
+    now = now_utc or dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+    day_00 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_0735 = day_00 + dt.timedelta(hours=7, minutes=35)
+    today_1935 = day_00 + dt.timedelta(hours=19, minutes=35)
+    if today_0735 <= now < today_1935:
+        return day_00
+    if now >= today_1935:
+        return day_00 + dt.timedelta(hours=12)
+    return day_00 - dt.timedelta(hours=12)
+
+
 def detect_latest_init_utc(
     sources: Sequence[str] = DEFAULT_SOURCES,
     timeout_sec: float = 35.0,
+    wait_deadline_ts: Optional[float] = None,
+    poll_interval_sec: float = 60.0,
 ) -> Tuple[dt.datetime, List[str]]:
     """
-    同时向各数据源探测最新可用且已发布完整 0-240h 的 00Z / 12Z 起报时次（UTC），
-    取全局最新时次（避免因某镜像延迟几分钟而误拉前一报旧数据），
-    并返回按原始优先级排序的“已就绪该最新时次”的数据源列表。
+    同时向各数据源探测最新可用且已发布完整 0-240h 的 00Z / 12Z 起报时次（UTC）。
+    - 若全网均已刷出当前预期最新一报，立即返回，0 额外等待；
+    - 若遇到 ECMWF 当天整体推迟发布或短时全部探测失败，在 wait_deadline_ts 预算内自动每 60 秒轮询等待，
+      直到最新一报出现或达到等待上限。
     """
     socket.setdefaulttimeout(timeout_sec)
-    probed: List[Tuple[str, dt.datetime]] = []
+    expected_dt = _expected_latest_init_utc()
     last_err: Optional[Exception] = None
+    best_probed: List[Tuple[str, dt.datetime]] = []
 
-    for src in sources:
-        try:
-            logger.info("正在从数据源 [%s] 探测最新 0-240h 起报时次 ...", src)
+    attempt_round = 0
+    while True:
+        attempt_round += 1
+        probed: List[Tuple[str, dt.datetime]] = []
 
-            def _probe() -> dt.datetime:
-                client = Client(source=src, model="ifs", resol="0p25")
-                return client.latest(
-                    stream="enfo",
-                    type="pf",
-                    step=240,
-                    param="ptype",
-                )
+        for src in sources:
+            try:
+                logger.info("正在从数据源 [%s] 探测最新 0-240h 起报时次 ...", src)
 
-            latest_dt = _run_with_timeout(_probe, timeout_sec=timeout_sec)
-            if latest_dt.tzinfo is not None:
-                latest_dt = latest_dt.astimezone(dt.timezone.utc).replace(tzinfo=None)
-            if latest_dt.hour not in (0, 12):
-                raise ValueError(f"探测到非 00Z/12Z 时次：{latest_dt.isoformat()}")
-            logger.info("数据源 [%s] 最新完整时次：%s UTC", src, latest_dt.strftime("%Y-%m-%d %H"))
-            probed.append((src, latest_dt))
-        except Exception as exc:
-            last_err = exc
-            logger.warning("数据源 [%s] 探测最新时次失败：%s", src, exc)
+                def _probe() -> dt.datetime:
+                    client = Client(source=src, model="ifs", resol="0p25")
+                    return client.latest(
+                        stream="enfo",
+                        type="pf",
+                        step=240,
+                        param="ptype",
+                    )
 
-    if not probed:
-        raise RuntimeError(f"所有数据源 {list(sources)} 均无法探测最新可用起报时次，最后错误：{last_err}")
+                latest_dt = _run_with_timeout(_probe, timeout_sec=timeout_sec)
+                if latest_dt.tzinfo is not None:
+                    latest_dt = latest_dt.astimezone(dt.timezone.utc).replace(tzinfo=None)
+                if latest_dt.hour not in (0, 12):
+                    raise ValueError(f"探测到非 00Z/12Z 时次：{latest_dt.isoformat()}")
+                logger.info("数据源 [%s] 最新完整时次：%s UTC", src, latest_dt.strftime("%Y-%m-%d %H"))
+                probed.append((src, latest_dt))
+            except Exception as exc:
+                last_err = exc
+                logger.warning("数据源 [%s] 探测最新时次失败：%s", src, exc)
 
-    newest_dt = max(dt_val for _, dt_val in probed)
-    ready_sources = [src for src, dt_val in probed if dt_val == newest_dt]
+        if probed:
+            best_probed = probed
+            newest_dt = max(dt_val for _, dt_val in probed)
+            # 只要已有源达到预期最新时次（或未设置等待截止时间），立即锁定开跑
+            if newest_dt >= expected_dt or wait_deadline_ts is None or time.time() >= wait_deadline_ts:
+                break
+            remain_min = max(0.0, (wait_deadline_ts - time.time()) / 60.0)
+            logger.info(
+                "当前全网最新仅至 %s UTC，尚未发布预期时次 %s UTC；%.0f 秒后继续轮询（剩余等待预算 %.1f 分钟）...",
+                newest_dt.strftime("%Y-%m-%d %H"),
+                expected_dt.strftime("%Y-%m-%d %H"),
+                poll_interval_sec,
+                remain_min,
+            )
+        else:
+            if wait_deadline_ts is None or time.time() >= wait_deadline_ts:
+                raise RuntimeError(f"所有数据源 {list(sources)} 均无法探测最新可用起报时次，最后错误：{last_err}")
+            remain_min = max(0.0, (wait_deadline_ts - time.time()) / 60.0)
+            logger.warning(
+                "第 %d 轮探测全部数据源失败；%.0f 秒后重试（剩余等待预算 %.1f 分钟）...",
+                attempt_round,
+                poll_interval_sec,
+                remain_min,
+            )
+
+        sleep_sec = min(poll_interval_sec, max(1.0, wait_deadline_ts - time.time()))
+        time.sleep(sleep_sec)
+
+    newest_dt = max(dt_val for _, dt_val in best_probed)
+    ready_sources = [src for src, dt_val in best_probed if dt_val == newest_dt]
     lagging_sources = [src for src in sources if src not in ready_sources]
-    # 已就绪最新时次的源排在前面，尚未同步的源排在后面（下载过程中可能随后补齐）
     ordered = ready_sources + lagging_sources
     logger.info(
         "全局锁定最新起报时次：%s UTC | 已就绪源：%s | 滞后/备用源：%s",
@@ -212,17 +262,18 @@ def _retrieve_with_failover(
     target_path: Path,
     source_mgr: SourceManager,
     timeout_sec: float,
-    max_rounds: int = 2,
-    round_wait_sec: float = 25.0,
+    deadline_ts: float,
 ) -> Tuple[str, int]:
     """
-    按当前全局优先级依次尝试多个数据源执行 client.retrieve；
-    任一源失败或超时后立即清理残留临时文件、将该源全局降级到队尾，并切到下一健康备用源。
-    若一整轮所有源均失败（如瞬时 503 或部分镜像尚未同步完），间隔 round_wait_sec 秒后再重试一轮，
-    仍失败则干净报错退出（不会无限死等，也不会静默退回拉取前一报旧数据）。
+    在全局时间预算 deadline_ts 内持续轮询所有数据源执行 client.retrieve：
+    - 任一源 503 / 超时 / 404（尚未同步完）后快速失败并全局降级到队尾，立即切到下一源；
+    - 若一整轮所有源均暂未成功（例如所有源短暂拥堵，或 GCS 尚在同步途中），
+      按温和退避（30s -> 60s -> 90s -> 120s）持续轮询，直到任意源恢复/同步完成或触达总时间预算。
     """
     last_err: Optional[Exception] = None
-    for rnd in range(1, max_rounds + 1):
+    rnd = 0
+    while True:
+        rnd += 1
         tried: set[str] = set()
         candidates = source_mgr.ordered()
 
@@ -230,9 +281,14 @@ def _retrieve_with_failover(
             if src in tried:
                 continue
             tried.add(src)
+            remaining = deadline_ts - time.time()
+            if remaining <= 10.0:
+                break
             if target_path.exists():
                 target_path.unlink(missing_ok=True)
             try:
+                per_call_timeout = min(timeout_sec, max(20.0, remaining))
+
                 def _do_retrieve() -> None:
                     client = Client(
                         source=src,
@@ -242,7 +298,7 @@ def _retrieve_with_failover(
                     )
                     client.retrieve(**request, target=str(target_path))
 
-                _run_with_timeout(_do_retrieve, timeout_sec=timeout_sec)
+                _run_with_timeout(_do_retrieve, timeout_sec=per_call_timeout)
                 if not target_path.exists() or target_path.stat().st_size == 0:
                     raise IOError("下载完成但目标 GRIB2 文件为空")
                 return src, target_path.stat().st_size
@@ -259,19 +315,23 @@ def _retrieve_with_failover(
                 )
                 source_mgr.demote(src)
 
-        if rnd < max_rounds:
-            logger.warning(
-                "第 %d 轮所有源均未成功（step=%s type=%s），%.0f 秒后进行第 %d 轮重试 ...",
-                rnd,
-                request.get("step"),
-                request.get("type"),
-                round_wait_sec,
-                rnd + 1,
-            )
-            time.sleep(round_wait_sec)
+        remaining = deadline_ts - time.time()
+        if remaining <= 15.0:
+            break
+
+        wait_sec = min(30.0 * rnd, 120.0, max(5.0, remaining - 10.0))
+        logger.warning(
+            "第 %d 轮所有源均未成功（step=%s type=%s），%.0f 秒后继续轮询（总预算剩余 %.1f 分钟）...",
+            rnd,
+            request.get("step"),
+            request.get("type"),
+            wait_sec,
+            remaining / 60.0,
+        )
+        time.sleep(wait_sec)
 
     raise RuntimeError(
-        f"请求 {request} 经 {max_rounds} 轮在所有数据源均失败，最后错误：{last_err}"
+        f"请求 {request} 在总重试预算内（共尝试 {rnd} 轮）仍未成功，最后错误：{last_err}"
     )
 
 
@@ -344,6 +404,7 @@ def _fetch_single_step(
     include_control: bool,
     tmp_dir: Path,
     step_timeout_sec: float,
+    deadline_ts: float,
 ) -> Tuple[int, Dict[str, np.ndarray], Optional[List[Tuple[float, float]]], int, str]:
     """下载单个预报时效的 50 个扰动成员（+ 可选 1 个控制成员），解码后立刻删掉临时文件。"""
     date_str = init_utc.strftime("%Y%m%d")
@@ -365,7 +426,7 @@ def _fetch_single_step(
             "param": "ptype",
         }
         used_src, pf_bytes = _retrieve_with_failover(
-            pf_req, pf_path, source_mgr=source_mgr, timeout_sec=step_timeout_sec
+            pf_req, pf_path, source_mgr=source_mgr, timeout_sec=step_timeout_sec, deadline_ts=deadline_ts
         )
         total_bytes += pf_bytes
         member_map, matched_coords = _decode_grib_file_to_stations(pf_path, stations)
@@ -383,9 +444,10 @@ def _fetch_single_step(
                 "step": step,
                 "param": "ptype",
             }
+            ctrl_deadline = min(deadline_ts, time.time() + 180.0)
             try:
                 _, ctrl_bytes = _retrieve_with_failover(
-                    ctrl_req_oper, ctrl_path, source_mgr=source_mgr, timeout_sec=60.0
+                    ctrl_req_oper, ctrl_path, source_mgr=source_mgr, timeout_sec=60.0, deadline_ts=ctrl_deadline
                 )
             except Exception:
                 ctrl_req_cf = {
@@ -397,7 +459,7 @@ def _fetch_single_step(
                     "param": "ptype",
                 }
                 _, ctrl_bytes = _retrieve_with_failover(
-                    ctrl_req_cf, ctrl_path, source_mgr=source_mgr, timeout_sec=60.0
+                    ctrl_req_cf, ctrl_path, source_mgr=source_mgr, timeout_sec=60.0, deadline_ts=ctrl_deadline
                 )
             total_bytes += ctrl_bytes
             ctrl_map, _ = _decode_grib_file_to_stations(ctrl_path, stations)
@@ -419,25 +481,25 @@ def fetch_hunan_ptype_ensemble(
     include_control: bool = True,
     workers: int = 4,
     step_timeout_sec: float = 150.0,
+    download_budget_min: float = 45.0,
 ) -> Dict:
     """
     下载并提取湖南省全部站点 0-240h ECMWF 集合预报 ptype 数据立方体。
-    返回字典包含：
-      - init_utc: datetime (naive UTC)
-      - init_bjt: datetime (naive BJT = UTC+8)
-      - init_bjt_str: str, 例如 "2026120920" 或 "2026121008"
-      - steps: np.ndarray(n_steps)
-      - ptype_cube: np.ndarray(n_stations, n_steps, n_members)
-      - matched_coords: np.ndarray(n_stations, 2)
-      - total_grib_bytes: int
+    在 download_budget_min（默认 45 分钟）总预算内持续多源自动轮询重试，最大化无人值守成功率。
     """
     t0 = time.time()
+    deadline_ts = t0 + max(5.0, download_budget_min) * 60.0
     socket.setdefaulttimeout(45.0)
     _configure_fast_multiurl_retry()
 
     source_mgr = SourceManager(sources)
     if init_utc is None:
-        init_utc, ready_ordered = detect_latest_init_utc(sources=source_mgr.ordered())
+        # 探测阶段最多占用 25 分钟（平时最新一报已就绪则 0 等待）
+        probe_deadline = min(deadline_ts - 600.0, t0 + 25.0 * 60.0)
+        init_utc, ready_ordered = detect_latest_init_utc(
+            sources=source_mgr.ordered(),
+            wait_deadline_ts=probe_deadline if probe_deadline > t0 else None,
+        )
         source_mgr = SourceManager(ready_ordered)
 
     init_bjt = init_utc + dt.timedelta(hours=8)
@@ -445,12 +507,13 @@ def fetch_hunan_ptype_ensemble(
     steps = get_steps(step_mode)
 
     logger.info(
-        "锁定起报时间：%s UTC（北京时 %s BJT）| 时效模式：%s（共 %d 时次）| 数据源优先级：%s",
+        "锁定起报时间：%s UTC（北京时 %s BJT）| 时效模式：%s（共 %d 时次）| 数据源优先级：%s | 下载总预算：%.0f 分钟",
         init_utc.strftime("%Y-%m-%d %H"),
         init_bjt.strftime("%Y-%m-%d %H"),
         step_mode,
         len(steps),
         " -> ".join(source_mgr.ordered()),
+        download_budget_min,
     )
 
     step_results: Dict[int, Dict[str, np.ndarray]] = {}
@@ -472,6 +535,7 @@ def fetch_hunan_ptype_ensemble(
                     include_control,
                     tmp_dir,
                     step_timeout_sec,
+                    deadline_ts,
                 ): s
                 for s in steps
             }

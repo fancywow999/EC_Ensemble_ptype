@@ -99,6 +99,12 @@ def parse_args() -> argparse.Namespace:
         help="按时效并发下载线程数（默认 4，兼顾速度与云端磁盘峰值）",
     )
     parser.add_argument(
+        "--download-budget-min",
+        type=float,
+        default=45.0,
+        help="下载阶段全局多源轮询重试总预算（分钟，默认 45 分钟，确保高峰/延迟也能无人值守完成）",
+    )
+    parser.add_argument(
         "--no-control",
         action="store_true",
         help="仅使用 50 个扰动成员 pf，不额外拉取控制成员",
@@ -173,6 +179,7 @@ def main() -> None:
         sources=sources,
         include_control=not args.no_control,
         workers=args.workers,
+        download_budget_min=args.download_budget_min,
     )
 
     # 2. 批量绘制县级单站图 + 各地市总览图并优化体积
