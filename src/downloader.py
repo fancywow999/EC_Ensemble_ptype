@@ -115,6 +115,14 @@ class SourceManager:
     def __init__(self, sources: Sequence[str]) -> None:
         self._sources: List[str] = list(dict.fromkeys(sources))
         self._lock = threading.Lock()
+        # 对易触发限流的源单独限制并发槽位；Azure / Google 放开全部并发线程满速拉取
+        self._semaphores: Dict[str, threading.Semaphore] = {
+            "ecmwf": threading.Semaphore(4),
+            "aws": threading.Semaphore(6),
+        }
+
+    def semaphore_for(self, src: str) -> Optional[threading.Semaphore]:
+        return self._semaphores.get(src)
 
     def ordered(self) -> List[str]:
         with self._lock:
@@ -288,6 +296,7 @@ def _retrieve_with_failover(
                 target_path.unlink(missing_ok=True)
             try:
                 per_call_timeout = min(timeout_sec, max(20.0, remaining))
+                sem = source_mgr.semaphore_for(src)
 
                 def _do_retrieve() -> None:
                     client = Client(
@@ -298,7 +307,11 @@ def _retrieve_with_failover(
                     )
                     client.retrieve(**request, target=str(target_path))
 
-                _run_with_timeout(_do_retrieve, timeout_sec=per_call_timeout)
+                if sem is not None:
+                    with sem:
+                        _run_with_timeout(_do_retrieve, timeout_sec=per_call_timeout)
+                else:
+                    _run_with_timeout(_do_retrieve, timeout_sec=per_call_timeout)
                 if not target_path.exists() or target_path.stat().st_size == 0:
                     raise IOError("下载完成但目标 GRIB2 文件为空")
                 return src, target_path.stat().st_size
@@ -479,7 +492,7 @@ def fetch_hunan_ptype_ensemble(
     step_mode: str = "6h",
     sources: Sequence[str] = DEFAULT_SOURCES,
     include_control: bool = True,
-    workers: int = 4,
+    workers: int = 12,
     step_timeout_sec: float = 150.0,
     download_budget_min: float = 45.0,
 ) -> Dict:

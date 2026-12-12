@@ -38,7 +38,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install system dependencies (ecCodes & CJK fonts)
         run: |
@@ -52,7 +52,7 @@ jobs:
           fc-cache -fv
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: "pip"
@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           STEP_MODE="${INPUT_STEP_MODE:-6h}"
-          ARGS=(--step-mode "$STEP_MODE" --workers 4)
+          ARGS=(--step-mode "$STEP_MODE" --workers 12)
           if [ -n "$INPUT_INIT_UTC" ]; then
             ARGS+=(--init-utc "$INPUT_INIT_UTC")
           fi

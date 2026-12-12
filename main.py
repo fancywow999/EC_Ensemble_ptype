@@ -95,8 +95,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--workers",
         type=int,
-        default=4,
-        help="按时效并发下载线程数（默认 4，兼顾速度与云端磁盘峰值）",
+        default=12,
+        help="按时效并发下载线程数（默认 12；对 ecmwf 源自动限流 4 并发保护）",
     )
     parser.add_argument(
         "--download-budget-min",
