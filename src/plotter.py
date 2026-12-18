@@ -342,11 +342,11 @@ def plot_city_overview(
     ncols = 2 if n_panels <= 4 else 3
     nrows = (n_panels + ncols - 1) // ncols
 
-    # 基于固定物理英寸计算画布与顶部留白，保证 2/3/4 行地市顶部排版一致紧凑
+    # 基于固定物理英寸计算画布与顶部/底部留白，保证 2/3/4 行地市排版一致紧凑
     fig_w = 14.8 if ncols == 2 else 20.5
     header_in = 2.05 if ncols == 2 else 2.20
-    row_h_in = 3.05 if ncols == 2 else 2.95
-    bottom_in = 0.52
+    row_h_in = 3.20 if ncols == 2 else 3.12
+    bottom_in = 0.88 if ncols == 2 else 0.94
     fig_h = header_in + nrows * row_h_in + bottom_in
 
     fig, axes = plt.subplots(nrows, ncols, figsize=(fig_w, fig_h), dpi=dpi)
@@ -357,8 +357,19 @@ def plot_city_overview(
     widths = _compute_bar_widths(steps)
     pad = widths[0] * 0.72
 
-    tick_steps = [int(s) for s in steps if int(s) % 24 == 0]
-    tick_labels = [(init_bjt + dt.timedelta(hours=s)).strftime("%m-%d") for s in tick_steps]
+    # 统一锚定每日 08 时（BJT）为主刻度并显式标注“08时”，每日 20 时为短次刻度，
+    # 确保 08 时起报与 20 时起报的横轴日期时刻完全统一、一目了然
+    major_steps: List[int] = []
+    major_labels: List[str] = []
+    minor_steps: List[int] = []
+    for s in steps:
+        s_int = int(s)
+        t = init_bjt + dt.timedelta(hours=s_int)
+        if t.hour == 8:
+            major_steps.append(s_int)
+            major_labels.append(f"{t.strftime('%m-%d')}\n08时")
+        elif t.hour == 20:
+            minor_steps.append(s_int)
 
     for panel_idx, (st, station_cube) in enumerate(filtered):
         ax = axes_flat[panel_idx]
@@ -385,8 +396,11 @@ def plot_city_overview(
         ax.yaxis.grid(True, linestyle="--", linewidth=0.5, color="#CBD5E1", alpha=0.8, zorder=1)
         ax.set_axisbelow(True)
 
-        ax.set_xticks(tick_steps)
-        ax.set_xticklabels(tick_labels, fontsize=11.5, color="#334155")
+        ax.set_xticks(major_steps)
+        ax.set_xticklabels(major_labels, fontsize=10.5, color="#1E293B", linespacing=1.08)
+        ax.set_xticks(minor_steps, minor=True)
+        ax.tick_params(axis="x", which="major", length=6.0, width=1.1, color="#1E293B", pad=3)
+        ax.tick_params(axis="x", which="minor", length=3.0, width=0.8, color="#64748B")
         ax.tick_params(axis="y", labelsize=11.5, colors="#334155")
         for s_name, sp in ax.spines.items():
             sp.set_color("#475569" if s_name in ("bottom", "left") else "#CBD5E1")
@@ -452,13 +466,23 @@ def plot_city_overview(
         borderpad=0.48 if ncols == 2 else 0.55,
     )
 
+    fig.text(
+        0.5,
+        0.16 / fig_h,
+        "注：单柱间隔 6 小时（08 / 14 / 20 / 02 时）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）",
+        ha="center",
+        va="bottom",
+        fontsize=11.5 if ncols == 2 else 13.5,
+        color="#475569",
+    )
+
     plt.subplots_adjust(
         left=0.068 if ncols == 2 else 0.052,
         right=0.985,
         top=1.0 - header_in / fig_h,
         bottom=bottom_in / fig_h,
         wspace=0.14,
-        hspace=0.40,
+        hspace=0.50,
     )
     try:
         # 150 DPI + 40 色无抖动量化 + 最高级 deflate 压缩，清晰且体积小
