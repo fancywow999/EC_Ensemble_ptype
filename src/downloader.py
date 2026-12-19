@@ -142,12 +142,16 @@ class SourceManager:
                 logger.warning("已将故障/拥堵数据源 [%s] 全局降级，当前源优先级：%s", src, " -> ".join(self._sources))
 
 
-def get_steps(step_mode: str = "6h") -> List[int]:
-    """返回 0-240h 预报时效列表。"""
+def get_steps(step_mode: str = "full") -> List[int]:
+    """
+    返回 0-240h 预报时效列表：
+    - full（默认）：0-72h 每 3h（25 个）+ 78-240h 每 6h（28 个）= 共 53 个时次
+    - 6h          ：0-240h 每 6h = 共 41 个时次
+    """
+    if step_mode == "full":
+        return list(range(0, 73, 3)) + list(range(78, 241, 6))  # 53 steps
     if step_mode == "6h":
         return list(range(0, 241, 6))  # 41 steps
-    if step_mode == "full":
-        return list(range(0, 145, 3)) + list(range(150, 241, 6))  # 65 steps
     raise ValueError(f"Unsupported step_mode: {step_mode}")
 
 
@@ -489,7 +493,7 @@ def _fetch_single_step(
 def fetch_hunan_ptype_ensemble(
     stations: List[Dict],
     init_utc: Optional[dt.datetime] = None,
-    step_mode: str = "6h",
+    step_mode: str = "full",
     sources: Sequence[str] = DEFAULT_SOURCES,
     include_control: bool = True,
     workers: int = 12,

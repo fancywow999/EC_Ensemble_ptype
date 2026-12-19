@@ -159,7 +159,21 @@ def _compute_bar_widths(steps: np.ndarray) -> np.ndarray:
     diffs = np.diff(s)
     left_gap = np.concatenate([[diffs[0]], diffs])
     right_gap = np.concatenate([diffs, [diffs[-1]]])
-    return np.minimum(left_gap, right_gap) * 0.78
+    local_gap = np.minimum(left_gap, right_gap)
+    # 3h 加密柱略加宽比例（0.80）以保持饱满清晰，6h 柱维持 0.78
+    ratios = np.where(local_gap <= 3.5, 0.80, 0.78)
+    return local_gap * ratios
+
+
+def _find_step_transition_x(steps: np.ndarray) -> float | None:
+    """若存在 3h -> 6h 步长切换（如 72h -> 78h），返回两柱间隙中点坐标用于画轻量分界线。"""
+    if len(steps) < 3:
+        return None
+    diffs = np.diff(steps)
+    for i in range(1, len(diffs)):
+        if diffs[i - 1] == 3 and diffs[i] == 6:
+            return float(steps[i]) + 3.0
+    return None
 
 
 def _save_optimized_png(
@@ -227,20 +241,40 @@ def plot_county_chart(
     ax.yaxis.grid(True, linestyle="--", linewidth=0.65, color="#CBD5E1", alpha=0.8, zorder=1)
     ax.set_axisbelow(True)
 
-    pad = widths[0] * 0.72
-    ax.set_xlim(x[0] - pad, x[-1] + pad)
+    pad_left = widths[0] * 0.72
+    pad_right = widths[-1] * 0.72
+    ax.set_xlim(x[0] - pad_left, x[-1] + pad_right)
 
-    tick_steps = [int(s) for s in steps if int(s) % 6 == 0]
-    tick_labels: List[str] = []
-    for s in tick_steps:
-        t = init_bjt + dt.timedelta(hours=s)
-        tick_labels.append(t.strftime("%m-%d %H") if s % 12 == 0 else "")
-        if t.hour == 20 and s != int(steps[0]) and s != int(steps[-1]):
-            ax.axvline(s, color="#CBD5E1", linestyle=":", linewidth=0.6, alpha=0.65, zorder=2)
+    # 主刻度：每 12h（所有 08 / 20 时）显示 MM-DD HH；
+    # 次刻度：覆盖其余所有实际预报柱（前 72h 每 3h，后段每 6h），确保每根柱子都有清晰刻度对应
+    major_steps: List[int] = []
+    major_labels: List[str] = []
+    minor_steps: List[int] = []
+    for s in steps:
+        s_int = int(s)
+        t = init_bjt + dt.timedelta(hours=s_int)
+        if t.hour in (8, 20):
+            major_steps.append(s_int)
+            major_labels.append(t.strftime("%m-%d %H"))
+        else:
+            minor_steps.append(s_int)
 
-    ax.set_xticks(tick_steps)
-    ax.set_xticklabels(tick_labels, rotation=42, ha="right", fontsize=13.5, color="#1E293B")
-    ax.tick_params(axis="x", length=5.0, width=0.9, color="#475569")
+    transition_x = _find_step_transition_x(steps)
+    if transition_x is not None:
+        ax.axvline(
+            transition_x,
+            color="#64748B",
+            linestyle="--",
+            linewidth=0.9,
+            alpha=0.6,
+            zorder=4,
+        )
+
+    ax.set_xticks(major_steps)
+    ax.set_xticklabels(major_labels, rotation=42, ha="right", fontsize=13.5, color="#1E293B")
+    ax.set_xticks(minor_steps, minor=True)
+    ax.tick_params(axis="x", which="major", length=5.5, width=1.0, color="#334155")
+    ax.tick_params(axis="x", which="minor", length=3.0, width=0.75, color="#64748B")
     ax.tick_params(axis="y", labelsize=14, colors="#1E293B", length=5.0, width=0.9)
 
     ax.set_ylabel("降水类型概率（%）", fontsize=16.5, color="#0F172A", labelpad=10)
@@ -273,7 +307,22 @@ def plot_county_chart(
         va="bottom",
     )
 
-    # 右下角仅保留站点经纬度坐标
+    # 左下角极简步长说明 & 右下角站点经纬度坐标
+    step_note = (
+        "注：前 72h 步长 3h，72–240h 步长 6h（虚线为 72h 分界）"
+        if transition_x is not None
+        else "注：全时段步长 6h"
+    )
+    ax.text(
+        0.0,
+        -0.225,
+        step_note,
+        transform=ax.transAxes,
+        fontsize=11.5,
+        color="#64748B",
+        ha="left",
+        va="top",
+    )
     ax.text(
         1.0,
         -0.225,
@@ -355,7 +404,9 @@ def plot_city_overview(
 
     x = steps.astype(np.float64)
     widths = _compute_bar_widths(steps)
-    pad = widths[0] * 0.72
+    pad_left = widths[0] * 0.72
+    pad_right = widths[-1] * 0.72
+    transition_x = _find_step_transition_x(steps)
 
     # 统一锚定每日 08 时（BJT）为主刻度并显式标注“08时”，每日 20 时为短次刻度，
     # 确保 08 时起报与 20 时起报的横轴日期时刻完全统一、一目了然
@@ -392,9 +443,19 @@ def plot_city_overview(
 
         ax.set_ylim(0, 100)
         ax.set_yticks([0, 50, 100])
-        ax.set_xlim(x[0] - pad, x[-1] + pad)
+        ax.set_xlim(x[0] - pad_left, x[-1] + pad_right)
         ax.yaxis.grid(True, linestyle="--", linewidth=0.5, color="#CBD5E1", alpha=0.8, zorder=1)
         ax.set_axisbelow(True)
+
+        if transition_x is not None:
+            ax.axvline(
+                transition_x,
+                color="#64748B",
+                linestyle="--",
+                linewidth=0.65,
+                alpha=0.5,
+                zorder=4,
+            )
 
         ax.set_xticks(major_steps)
         ax.set_xticklabels(major_labels, fontsize=10.5, color="#1E293B", linespacing=1.08)
@@ -466,13 +527,18 @@ def plot_city_overview(
         borderpad=0.48 if ncols == 2 else 0.55,
     )
 
+    ov_note = (
+        "注：前 72h 单柱间隔 3 小时，72–240h 单柱间隔 6 小时（虚线为 72h 分界）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）"
+        if transition_x is not None
+        else "注：单柱间隔 6 小时（08 / 14 / 20 / 02 时）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）"
+    )
     fig.text(
         0.5,
         0.16 / fig_h,
-        "注：单柱间隔 6 小时（08 / 14 / 20 / 02 时）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）",
+        ov_note,
         ha="center",
         va="bottom",
-        fontsize=11.5 if ncols == 2 else 13.5,
+        fontsize=11.0 if ncols == 2 else 13.0,
         color="#475569",
     )
 

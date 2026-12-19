@@ -9,13 +9,13 @@ on:
         default: ""
         type: string
       step_mode:
-        description: "Forecast step interval (6h = 41 steps 0-240h; full = 65 steps 0-144h@3h + 150-240h@6h)"
+        description: "Forecast step interval (full = 53 steps 0-72h@3h + 78-240h@6h; 6h = 41 steps 0-240h@6h)"
         required: false
-        default: "6h"
+        default: "full"
         type: choice
         options:
-          - "6h"
           - "full"
+          - "6h"
       cities:
         description: "Optional comma-separated city filter (e.g. 怀化市,长沙市). Leave empty for all 14 cities."
         required: false
@@ -74,7 +74,7 @@ jobs:
           INPUT_SKIP_UPLOAD: ${{ inputs.skip_upload }}
         run: |
           set -euo pipefail
-          STEP_MODE="${INPUT_STEP_MODE:-6h}"
+          STEP_MODE="${INPUT_STEP_MODE:-full}"
           ARGS=(--step-mode "$STEP_MODE" --workers 12)
           if [ -n "$INPUT_INIT_UTC" ]; then
             ARGS+=(--init-utc "$INPUT_INIT_UTC")

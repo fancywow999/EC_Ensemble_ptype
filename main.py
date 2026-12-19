@@ -82,9 +82,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--step-mode",
-        choices=["6h", "full"],
-        default="6h",
-        help="预报时间步长：6h=0-240h每6h(41时次)；full=0-144h每3h+150-240h每6h(65时次)",
+        choices=["full", "6h"],
+        default="full",
+        help="预报时间步长：full=0-72h每3h+78-240h每6h(53时次，默认)；6h=0-240h每6h(41时次)",
     )
     parser.add_argument(
         "--sources",
