@@ -395,7 +395,7 @@ def plot_city_overview(
     fig_w = 14.8 if ncols == 2 else 20.5
     header_in = 2.05 if ncols == 2 else 2.20
     row_h_in = 3.20 if ncols == 2 else 3.12
-    bottom_in = 0.88 if ncols == 2 else 0.94
+    bottom_in = 1.02 if ncols == 2 else 1.12
     fig_h = header_in + nrows * row_h_in + bottom_in
 
     fig, axes = plt.subplots(nrows, ncols, figsize=(fig_w, fig_h), dpi=dpi)
@@ -527,19 +527,22 @@ def plot_city_overview(
         borderpad=0.48 if ncols == 2 else 0.55,
     )
 
-    ov_note = (
-        "注：前 72h 单柱间隔 3 小时，72–240h 单柱间隔 6 小时（虚线为 72h 分界）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）"
-        if transition_x is not None
-        else "注：单柱间隔 6 小时（08 / 14 / 20 / 02 时）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）"
-    )
+    if transition_x is not None:
+        ov_note = "注：前 72h 单柱间隔 3 小时，72–240h 单柱间隔 6 小时（虚线为 72h 分界）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）"
+        note_fs = 15.8 if ncols == 2 else 22.0
+    else:
+        ov_note = "注：单柱间隔 6 小时（08 / 14 / 20 / 02 时）；长刻度对应每日 08 时（BJT），短刻度对应每日 20 时（BJT）"
+        note_fs = 18.5 if ncols == 2 else 25.5
+    # 居中于子图区域水平中心 (left + right) / 2，字号放大至自然铺满左右两侧
+    axes_center_x = ((0.068 if ncols == 2 else 0.052) + 0.985) / 2.0
     fig.text(
-        0.5,
+        axes_center_x,
         0.16 / fig_h,
         ov_note,
         ha="center",
         va="bottom",
-        fontsize=11.0 if ncols == 2 else 13.0,
-        color="#475569",
+        fontsize=note_fs,
+        color="#334155",
     )
 
     plt.subplots_adjust(
